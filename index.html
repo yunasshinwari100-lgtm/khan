@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="nl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Mini Dodge Game</title>
+  <style>
+    :root { color-scheme: dark; }
+    body {
+      margin: 0;
+      font-family: Inter, Arial, sans-serif;
+      background: #0f172a;
+      color: #e2e8f0;
+      display: grid;
+      place-items: center;
+      min-height: 100vh;
+    }
+    .game-wrap {
+      width: min(92vw, 680px);
+      text-align: center;
+    }
+    canvas {
+      width: 100%;
+      max-width: 680px;
+      border: 2px solid #38bdf8;
+      background: linear-gradient(#0b1222, #020617);
+      border-radius: 12px;
+      box-shadow: 0 0 30px rgba(56, 189, 248, 0.25);
+    }
+    .hud {
+      margin: 14px 0;
+      display: flex;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 1rem;
+    }
+    button {
+      background: #22d3ee;
+      color: #082f49;
+      border: 0;
+      border-radius: 8px;
+      padding: 8px 14px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+  </style>
+</head>
+<body>
+  <main class="game-wrap">
+    <h1>🕹️ Dodge Rush</h1>
+    <p>Beweeg met ← en →. Ontwijk de vallende blokken!</p>
+    <div class="hud">
+      <div>Score: <strong id="score">0</strong></div>
+      <div>Highscore: <strong id="highscore">0</strong></div>
+      <button id="restart">Herstart</button>
+    </div>
+    <canvas id="game" width="680" height="420" aria-label="Dodge Rush spel"></canvas>
+  </main>
+
+  <script>
+    const canvas = document.getElementById('game');
+    const ctx = canvas.getContext('2d');
+    const scoreEl = document.getElementById('score');
+    const highscoreEl = document.getElementById('highscore');
+    const restartBtn = document.getElementById('restart');
+
+    const player = { x: canvas.width / 2 - 25, y: canvas.height - 40, w: 50, h: 20, speed: 7 };
+    const keys = { left: false, right: false };
+    const enemies = [];
+
+    let score = 0;
+    let highscore = Number(localStorage.getItem('dodge-rush-highscore') || 0);
+    let spawnTimer = 0;
+    let gameOver = false;
+
+    highscoreEl.textContent = highscore;
+
+    function reset() {
+      score = 0;
+      spawnTimer = 0;
+      gameOver = false;
+      enemies.length = 0;
+      player.x = canvas.width / 2 - 25;
+      scoreEl.textContent = '0';
+      requestAnimationFrame(loop);
+    }
+
+    function spawnEnemy() {
+      const size = 16 + Math.random() * 26;
+      enemies.push({
+        x: Math.random() * (canvas.width - size),
+        y: -size,
+        size,
+        speed: 2 + Math.random() * 2.8 + score / 800,
+      });
+    }
+
+    function drawPlayer() {
+      ctx.fillStyle = '#22d3ee';
+      ctx.fillRect(player.x, player.y, player.w, player.h);
+      ctx.fillStyle = '#67e8f9';
+      ctx.fillRect(player.x + 8, player.y - 8, player.w - 16, 8);
+    }
+
+    function drawEnemies() {
+      ctx.fillStyle = '#f43f5e';
+      for (const e of enemies) {
+        ctx.fillRect(e.x, e.y, e.size, e.size);
+      }
+    }
+
+    function collides(a, b) {
+      return a.x < b.x + b.size && a.x + a.w > b.x && a.y < b.y + b.size && a.y + a.h > b.y;
+    }
+
+    function update() {
+      if (keys.left) player.x -= player.speed;
+      if (keys.right) player.x += player.speed;
+      player.x = Math.max(0, Math.min(canvas.width - player.w, player.x));
+
+      spawnTimer++;
+      if (spawnTimer > Math.max(18, 46 - Math.floor(score / 80))) {
+        spawnEnemy();
+        spawnTimer = 0;
+      }
+
+      for (let i = enemies.length - 1; i >= 0; i--) {
+        const e = enemies[i];
+        e.y += e.speed;
+
+        if (collides(player, e)) {
+          gameOver = true;
+        }
+
+        if (e.y > canvas.height + e.size) {
+          enemies.splice(i, 1);
+          score += 10;
+          scoreEl.textContent = score;
+        }
+      }
+
+      if (score > highscore) {
+        highscore = score;
+        localStorage.setItem('dodge-rush-highscore', highscore);
+        highscoreEl.textContent = highscore;
+      }
+    }
+
+    function drawOverlay(text, subtext) {
+      ctx.fillStyle = 'rgba(2, 6, 23, 0.7)';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.fillStyle = '#e2e8f0';
+      ctx.textAlign = 'center';
+      ctx.font = 'bold 44px Inter, sans-serif';
+      ctx.fillText(text, canvas.width / 2, canvas.height / 2 - 10);
+      ctx.font = '20px Inter, sans-serif';
+      ctx.fillText(subtext, canvas.width / 2, canvas.height / 2 + 30);
+    }
+
+    function render() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      drawPlayer();
+      drawEnemies();
+
+      if (gameOver) {
+        drawOverlay('Game Over', 'Druk op Herstart om opnieuw te spelen');
+      }
+    }
+
+    function loop() {
+      if (gameOver) {
+        render();
+        return;
+      }
+      update();
+      render();
+      requestAnimationFrame(loop);
+    }
+
+    window.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowLeft') keys.left = true;
+      if (e.key === 'ArrowRight') keys.right = true;
+    });
+
+    window.addEventListener('keyup', (e) => {
+      if (e.key === 'ArrowLeft') keys.left = false;
+      if (e.key === 'ArrowRight') keys.right = false;
+    });
+
+    restartBtn.addEventListener('click', reset);
+    reset();
+  </script>
+</body>
+</html>
